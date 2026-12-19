@@ -1,0 +1,74 @@
+name: BTC Diamond Weekend
+
+on:
+  schedule:
+    # Jalan tiap jam di menit ke-9 pada hari Sabtu (6) dan Minggu (0) UTC
+    - cron: "9 * * * 6,0"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Mode eksekusi (cek / tes / otomatis)"
+        required: true
+        default: "tes"
+        type: choice
+        options:
+          - cek
+          - tes
+          - otomatis
+
+permissions:
+  contents: write
+
+concurrency:
+  group: btc-diamond-weekend
+  cancel-in-progress: false
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "**/requirements.txt"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install matplotlib numpy pandas requests tzdata
+
+      - name: Run BTC Diamond Weekend Bot
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GEMINI_KEY_1: ${{ secrets.GEMINI_KEY_1 }}
+          GEMINI_KEY_2: ${{ secrets.GEMINI_KEY_2 }}
+          GEMINI_KEY_3: ${{ secrets.GEMINI_KEY_3 }}
+          CHARTIMG_KEY_1: ${{ secrets.CHARTIMG_KEY_1 }}
+          CHARTIMG_KEY_2: ${{ secrets.CHARTIMG_KEY_2 }}
+          CHARTIMG_KEY_3: ${{ secrets.CHARTIMG_KEY_3 }}
+          TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
+          BROKER_OFFSET: ${{ secrets.BROKER_OFFSET }}
+          BOT_MODE: ${{ github.event.inputs.mode || 'otomatis' }}
+          LOOP_MINUTES: "340"
+        run: python bot_btc.py
+
+      - name: Commit updated state
+        if: always()
+        run: |
+          if [ -d "state_btc" ]; then
+            git config --global user.name "github-actions[bot]"
+            git config --global user.email "github-actions[bot]@users.noreply.github.com"
+            git add state_btc/
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: update btc weekend bot state"
+              git push
+            fi
+          fi
